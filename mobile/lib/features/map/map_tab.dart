@@ -351,7 +351,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
               mapController: _map,
               options: MapOptions(
                 initialCenter: const LatLng(-15.601, -56.097),
-                initialZoom: 13,
+                initialZoom: 15,
                 maxZoom: _layer == MapLayerMode.ruas ? 19 : 18,
                 onMapReady: () {
                   _ready = true;

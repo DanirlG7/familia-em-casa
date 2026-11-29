@@ -52,7 +52,7 @@ export default function MapView({ people, nowMs, focus, addresses, onOpenBusLive
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current).setView([-15.601, -56.097], 13);
+    const m = L.map(el.current).setView([-15.601, -56.097], 15);
     baseTile.current = createBaseTileLayer("ruas").addTo(m);
     busStopsLayer.current = L.layerGroup().addTo(m);
     peopleLayer.current = L.layerGroup().addTo(m);

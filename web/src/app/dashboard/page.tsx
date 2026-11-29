@@ -63,7 +63,7 @@ function Dashboard({ uid }: { uid: string }) {
       <div className="map-card-footer"><span><span className="map-footer-icon">⌖</span> Cuiabá e região</span><span className="map-footer-update"><span className="live-dot" /> Atualização em tempo real</span></div>
     </section>
 
-    <details className="people-panel mobile-sheet">
+    <details className="people-panel mobile-sheet" open>
       <summary className="sheet-toggle"><span className="sheet-grip" /><span className="sheet-heading"><small>SEU CÍRCULO</small><strong>{list.length} {list.length === 1 ? "pessoa" : "pessoas"}</strong></span><span className="sheet-live"><i />{sharingNow} compartilhando</span><svg className="sheet-chevron" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></summary>
       <div className="people-panel-content">
         <div className="people-panel-header"><div><span className="section-kicker">SEU CÍRCULO</span><h2>Pessoas</h2></div><span className="people-count">{list.length}</span></div>
