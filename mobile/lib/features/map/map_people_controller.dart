@@ -28,7 +28,7 @@ class Person {
   Person withName(String n) =>
       Person(uid: uid, nome: n, isMe: isMe, lat: lat, lng: lng, tsMs: tsMs, acc: acc);
 
-  Person withLoc(_Loc? l) => Person(
+  Person withLoc(Loc? l) => Person(
         uid: uid,
         nome: nome,
         isMe: isMe,
@@ -39,8 +39,8 @@ class Person {
       );
 }
 
-class _Loc {
-  const _Loc(this.lat, this.lng, this.ts, this.acc);
+class Loc {
+  const Loc(this.lat, this.lng, this.ts, this.acc);
   final double lat;
   final double lng;
   final int ts;
@@ -53,12 +53,12 @@ class _Arrival {
   final String nome;
 }
 
-_Loc? _parseLoc(Object? v) {
+Loc? _parseLoc(Object? v) {
   if (v is! Map) return null;
   final lat = v['lat'], lng = v['lng'], ts = v['ts'];
   if (lat is! num || lng is! num || ts is! num) return null;
   final acc = v['acc'];
-  return _Loc(lat.toDouble(), lng.toDouble(), ts.toInt(), acc is num ? acc.toDouble() : null);
+  return Loc(lat.toDouble(), lng.toDouble(), ts.toInt(), acc is num ? acc.toDouble() : null);
 }
 
 _Arrival? _parseArrival(Object? v) {
@@ -84,10 +84,32 @@ class MapPeopleController extends ChangeNotifier {
   final Map<String, Person> people = {};
   final Map<String, List<StreamSubscription<dynamic>>> _subs = {};
   final Map<String, int> _lastArrival = {};
+  final Map<String, int> _lastLoggedView = {};
   StreamSubscription<DatabaseEvent>? _ownersSub;
   StreamSubscription<DatabaseEvent>? _offsetSub;
   int _offsetMs = 0;
   bool _disposed = false;
+
+  void _logViewIfDue(String targetUid, String targetNome) {
+    if (targetUid == _uid) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final last = _lastLoggedView[targetUid] ?? 0;
+    if (now - last > 120000) {
+      _lastLoggedView[targetUid] = now;
+      final key = _db.ref('audit_views').push().key;
+      if (key != null) {
+        final meuNome = _auth.currentUser?.displayName ?? _auth.currentUser?.email ?? 'Familiar';
+        _db.ref('audit_views/$key').set({
+          'viewerUid': _uid,
+          'viewerNome': meuNome,
+          'targetUid': targetUid,
+          'targetNome': targetNome,
+          'plataforma': 'Android',
+          'ts': ServerValue.timestamp,
+        }).catchError((_) {});
+      }
+    }
+  }
 
   String get _uid => _auth.currentUser!.uid;
 
@@ -134,10 +156,13 @@ class MapPeopleController extends ChangeNotifier {
   void _track(String uid, {required bool isMe}) {
     people[uid] = Person(uid: uid, nome: isMe ? 'Eu' : 'Familiar', isMe: isMe);
     final subs = <StreamSubscription<dynamic>>[
-      _watch<_Loc>('locations/$uid', _parseLoc).listen((loc) {
+      _watch<Loc>('locations/$uid', _parseLoc).listen((loc) {
         final p = people[uid];
         if (p == null) return;
         people[uid] = p.withLoc(loc);
+        if (!isMe && loc != null) {
+          _logViewIfDue(uid, p.nome);
+        }
         _notify();
       }),
     ];

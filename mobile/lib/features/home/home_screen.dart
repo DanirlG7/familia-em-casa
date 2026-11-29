@@ -4,6 +4,8 @@ import '../../core/api_config.dart';
 import '../../core/notifications.dart';
 import '../../core/push_service.dart';
 import '../../core/ui.dart';
+import '../admin/admin_service.dart';
+import '../admin/admin_tab.dart';
 import '../auth/auth_service.dart';
 import '../home_alert/home_alert_controller.dart';
 import '../location/location_source.dart';
@@ -14,7 +16,7 @@ import '../sharing/my_sharing_tab.dart';
 import '../sharing/shared_with_me_tab.dart';
 import '../sharing/sharing_service.dart';
 
-/// Passo 6: aviso opcional de chegada em casa.
+/// Passo 6: aviso opcional de chegada em casa + Monitor do Administrador.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.auth});
   final AuthService auth;
@@ -28,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final ShareController _share;
   late final MapPeopleController _people;
   late final HomeAlertController _alert;
+  bool _isAdmin = false;
 
   @override
   void initState() {
@@ -48,6 +51,13 @@ class _HomeScreenState extends State<HomeScreen> {
         if (mounted && primeiroPlano) snack(context, '$nome chegou em casa.');
       }
       ..start();
+
+    // Verifica se a conta logada tem perfil de Administrador
+    AdminService.instance.checkAndFetch().then((summary) {
+      if (mounted && summary != null) {
+        setState(() => _isAdmin = true);
+      }
+    });
   }
 
   @override
@@ -66,23 +76,43 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tabCount = _isAdmin ? 4 : 3;
     return DefaultTabController(
-      length: 3,
+      key: ValueKey('tabs_$tabCount'),
+      length: tabCount,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Família em Casa'),
-          actions: [IconButton(tooltip: 'Sair', icon: const Icon(Icons.logout), onPressed: _sair)],
-          bottom: const TabBar(tabs: [
-            Tab(text: 'Mapa'),
-            Tab(text: 'Compartilhar'),
-            Tab(text: 'Comigo'),
-          ]),
+          actions: [
+            if (_isAdmin)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4.0),
+                child: Chip(
+                  avatar: Icon(Icons.shield, size: 14, color: Colors.green),
+                  label: Text('Admin', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+            IconButton(tooltip: 'Sair', icon: const Icon(Icons.logout), onPressed: _sair),
+          ],
+          bottom: TabBar(
+            isScrollable: _isAdmin,
+            tabs: [
+              const Tab(text: 'Mapa'),
+              const Tab(text: 'Compartilhar'),
+              const Tab(text: 'Comigo'),
+              if (_isAdmin) const Tab(text: 'Admin'),
+            ],
+          ),
         ),
-        body: TabBarView(children: [
-          MapTab(controller: _people),
-          MySharingTab(service: _service, controller: _share, alert: _alert),
-          SharedWithMeTab(service: _service),
-        ]),
+        body: TabBarView(
+          children: [
+            MapTab(controller: _people),
+            MySharingTab(service: _service, controller: _share, alert: _alert),
+            SharedWithMeTab(service: _service),
+            if (_isAdmin) const AdminTab(),
+          ],
+        ),
       ),
     );
   }

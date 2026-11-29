@@ -22,11 +22,15 @@ Aplicativo mobile (**Flutter** para Android e iOS), banco em tempo real com regr
   - As coordenadas e o raio (50 a 500 m) da casa ficam em `home_private/{uid}` — **somente o próprio dono** tem permissão de leitura e escrita (familiares nunca veem o endereço da casa).
   - A chegada é detectada no aparelho com histerese (precisa ter sido visto fora a `> 1,5x` o raio, seguido de 2 pontos consecutivos dentro do raio com precisão `≤ 150 m` e *cooldown* entre avisos).
   - Envia notificação local com o app aberto e **Push FCM** (via rota `POST /api/notify-arrival` na Vercel) para avisar familiares autorizados mesmo com o app fechado.
-- **Painel Web na Vercel:**
-  - `/login`: login, cadastro com confirmação de maioridade/privacidade e recuperação de senha.
-  - `/dashboard`: mapa em tempo real das pessoas que compartilham com você (usando o SDK de cliente, sujeito às mesmas regras de segurança do banco).
-  - `/settings`: permite pausar ou encerrar remotamente o próprio compartilhamento e revogar acessos.
-  - `/admin`: visão administrativa restrita a `ADMIN_UIDS` com contagem e status das contas (**não exibe coordenadas nem endereços de casa**).
+- **Painel Administrativo Completo e Monitor Mobile (v1.2.0):**
+  - **Na Web (`/admin`):**
+    - 👥 **Contas do Aplicativo:** Gestão de membros, status em tempo real, vínculos aprovados e alertas de cancelamento.
+    - 🔗 **Auditoria de Vínculos:** Registro histórico detalhado de quem conectou ou cancelou o vínculo com quem (data, hora, autor e motivo).
+    - 👁️ **Log de Visualizações ("Quem Viu Quem"):** Auditoria com horário exato e dispositivo sempre que um familiar abrir a localização de outro.
+    - 🗺️ **Central no Mapa:** Mapa global ao vivo com todos os membros autorizados.
+  - **No Celular (Mobile Admin):**
+    - Aba exclusiva **Admin** (ativada dinamicamente para administradores).
+    - Resumo ágil com métricas, alertas rápidos de cancelamento, feed das últimas visualizações e atalho para o painel web.
 
 ---
 

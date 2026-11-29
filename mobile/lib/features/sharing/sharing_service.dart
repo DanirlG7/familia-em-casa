@@ -58,6 +58,7 @@ class SharingService {
 
   /// Dono aprova: libera a leitura para o convidado e apaga o convite (uma gravação atômica).
   Future<void> aprovar({required String code, required String viewerUid, required String viewerNome}) async {
+    final evKey = _db.ref('audit_connections').push().key;
     try {
       await _db.ref().update({
         'sharing/$_uid/autorizados/$viewerUid': true,
@@ -65,6 +66,18 @@ class SharingService {
         'shared_with_me/$viewerUid/$_uid': true,
         'invites/$code': null,
         'my_invites/$_uid/$code': null,
+        if (evKey != null)
+          'audit_connections/$evKey': {
+            'tipo': 'vinculo_criado',
+            'autor': _uid,
+            'autorNome': _meuNome,
+            'donoUid': _uid,
+            'donoNome': _meuNome,
+            'membroUid': viewerUid,
+            'membroNome': viewerNome,
+            'ts': ServerValue.timestamp,
+            'motivo': 'convite_aprovado',
+          },
       });
     } on FirebaseException {
       throw const SharingFailure('Não foi possível aprovar. Tente novamente.');
@@ -96,11 +109,26 @@ class SharingService {
       });
 
   /// Remove o acesso. A regra do banco passa a negar a leitura imediatamente.
-  Future<void> revogar(String viewerUid) => _db.ref().update({
-        'sharing/$_uid/autorizados/$viewerUid': null,
-        'sharing/$_uid/nomes/$viewerUid': null,
-        'shared_with_me/$viewerUid/$_uid': null,
-      });
+  Future<void> revogar(String viewerUid) async {
+    final evKey = _db.ref('audit_connections').push().key;
+    await _db.ref().update({
+      'sharing/$_uid/autorizados/$viewerUid': null,
+      'sharing/$_uid/nomes/$viewerUid': null,
+      'shared_with_me/$viewerUid/$_uid': null,
+      if (evKey != null)
+        'audit_connections/$evKey': {
+          'tipo': 'cancelamento',
+          'autor': _uid,
+          'autorNome': _meuNome,
+          'canceladoPor': _uid,
+          'donoUid': _uid,
+          'donoNome': _meuNome,
+          'membroUid': viewerUid,
+          'ts': ServerValue.timestamp,
+          'motivo': 'dono_removeu_pelo_app',
+        },
+    });
+  }
 
   // ---------- Quem compartilha comigo ----------
 
@@ -113,11 +141,26 @@ class SharingService {
       _db.ref('users/$uid/nome').onValue.map((e) => e.snapshot.value as String?);
 
   /// O próprio autorizado pode deixar de ver alguém.
-  Future<void> pararDeVer(String ownerUid) => _db.ref().update({
-        'sharing/$ownerUid/autorizados/$_uid': null,
-        'sharing/$ownerUid/nomes/$_uid': null,
-        'shared_with_me/$_uid/$ownerUid': null,
-      });
+  Future<void> pararDeVer(String ownerUid) async {
+    final evKey = _db.ref('audit_connections').push().key;
+    await _db.ref().update({
+      'sharing/$ownerUid/autorizados/$_uid': null,
+      'sharing/$ownerUid/nomes/$_uid': null,
+      'shared_with_me/$_uid/$ownerUid': null,
+      if (evKey != null)
+        'audit_connections/$evKey': {
+          'tipo': 'cancelamento',
+          'autor': _uid,
+          'autorNome': _meuNome,
+          'canceladoPor': _uid,
+          'donoUid': ownerUid,
+          'membroUid': _uid,
+          'membroNome': _meuNome,
+          'ts': ServerValue.timestamp,
+          'motivo': 'membro_cancelou_pelo_app',
+        },
+    });
+  }
 
   // ---------- Convites (lado de quem recebe) ----------
 

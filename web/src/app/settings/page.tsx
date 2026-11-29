@@ -1,5 +1,5 @@
 "use client";
-import { onValue, ref, update } from "firebase/database";
+import { onValue, push, ref, update } from "firebase/database";
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import Shell from "@/components/Shell";
@@ -37,7 +37,26 @@ function Settings({ uid }: { uid: string }) {
   async function remover(viewer: string, nome: string) {
     if (!confirm(`Remover ${nome}? Essa pessoa deixa de ver sua localização imediatamente.`)) return;
     try {
-      await update(ref(fb().db), { [`sharing/${uid}/autorizados/${viewer}`]: null, [`sharing/${uid}/nomes/${viewer}`]: null, [`shared_with_me/${viewer}/${uid}`]: null });
+      const evKey = push(ref(fb().db, "audit_connections")).key;
+      await update(ref(fb().db), {
+        [`sharing/${uid}/autorizados/${viewer}`]: null,
+        [`sharing/${uid}/nomes/${viewer}`]: null,
+        [`shared_with_me/${viewer}/${uid}`]: null,
+        ...(evKey
+          ? {
+              [`audit_connections/${evKey}`]: {
+                tipo: "cancelamento",
+                autor: uid,
+                canceladoPor: uid,
+                donoUid: uid,
+                membroUid: viewer,
+                membroNome: nome,
+                motivo: "dono_removeu_pelo_painel_web",
+                ts: Date.now(),
+              },
+            }
+          : {}),
+      });
       setMsg(`${nome} não poderá mais ver sua localização.`);
     } catch { setMsg("Não foi possível remover. Verifique a conexão e tente novamente."); }
   }

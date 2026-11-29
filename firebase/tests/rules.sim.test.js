@@ -153,3 +153,32 @@ test("raiz fechada: ninguém lê o banco inteiro nem lista convites", () => {
   no(R(db(), "ana", "/invites"));
   no(R(db(), "ana", "/locations"));
 });
+
+test("auditoria: clientes não leem diretamente; só gravam seus próprios eventos", () => {
+  no(R(db(), "ana", "/audit_connections"));
+  no(R(db(), "ana", "/audit_views"));
+
+  yes(W(db(), "ana", "/audit_connections/ev1", {
+    tipo: "cancelamento",
+    autor: "ana",
+    canceladoPor: "ana",
+    ts: NOW,
+  }));
+  no(W(db(), "bruno", "/audit_connections/ev2", {
+    tipo: "cancelamento",
+    autor: "ana",
+    canceladoPor: "ana",
+    ts: NOW,
+  }));
+
+  yes(W(db(), "ana", "/audit_views/v1", {
+    viewerUid: "ana",
+    targetUid: "bruno",
+    ts: NOW,
+  }));
+  no(W(db(), "bruno", "/audit_views/v2", {
+    viewerUid: "ana",
+    targetUid: "bruno",
+    ts: NOW,
+  }));
+});

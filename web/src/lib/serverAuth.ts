@@ -1,4 +1,4 @@
-import { adminAuth } from "./firebaseAdmin";
+import { adminAuth, adminDb } from "./firebaseAdmin";
 
 export interface Caller {
   uid: string;
@@ -23,4 +23,17 @@ export function isAdmin(uid: string): boolean {
     .map((s) => s.trim())
     .filter(Boolean)
     .includes(uid);
+}
+
+export async function checkIsAdmin(uid: string): Promise<boolean> {
+  if (isAdmin(uid)) return true;
+  try {
+    const adminSnap = await adminDb().ref(`admins/${uid}`).get();
+    if (adminSnap.val() === true) return true;
+    const roleSnap = await adminDb().ref(`users/${uid}/role`).get();
+    if (roleSnap.val() === "admin") return true;
+  } catch {
+    // Falha silenciosa
+  }
+  return false;
 }

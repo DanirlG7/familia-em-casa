@@ -1,7 +1,9 @@
 "use client";
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useState } from "react";
+import { push, ref, set } from "firebase/database";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Shell from "@/components/Shell";
+import { fb } from "@/lib/firebaseClient";
 import { COR, nivel, relativo } from "@/lib/freshness";
 import { usePeople } from "@/lib/usePeople";
 
@@ -13,6 +15,31 @@ function Dashboard({ uid }: { uid: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [focus, setFocus] = useState<{ lat: number; lng: number; n: number } | undefined>();
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
+  const loggedRef = useRef<Record<string, number>>({});
+
+  const list = useMemo(() => Object.values(people).sort((a, b) => a.nome.localeCompare(b.nome)), [people]);
+  const withPosition = list.filter((p) => p.lat !== undefined && p.lng !== undefined && p.ts !== undefined);
+  const sharingNow = withPosition.filter((p) => now - p.ts! < 15 * 60_000).length;
+
+  useEffect(() => {
+    for (const p of list) {
+      if (p.uid === uid) continue;
+      const last = loggedRef.current[p.uid] ?? 0;
+      if (Date.now() - last > 120_000 && p.lat !== undefined) {
+        loggedRef.current[p.uid] = Date.now();
+        const evKey = push(ref(fb().db, "audit_views")).key;
+        if (evKey) {
+          set(ref(fb().db, `audit_views/${evKey}`), {
+            viewerUid: uid,
+            targetUid: p.uid,
+            targetNome: p.nome,
+            plataforma: "Painel Web",
+            ts: Date.now(),
+          }).catch(() => {});
+        }
+      }
+    }
+  }, [list, uid]);
 
   useEffect(() => {
     const tick = () => setNow(Date.now() + offsetMs);
@@ -20,10 +47,6 @@ function Dashboard({ uid }: { uid: string }) {
     const timer = setInterval(tick, 15_000);
     return () => clearInterval(timer);
   }, [offsetMs]);
-
-  const list = useMemo(() => Object.values(people).sort((a, b) => a.nome.localeCompare(b.nome)), [people]);
-  const withPosition = list.filter((p) => p.lat !== undefined && p.lng !== undefined && p.ts !== undefined);
-  const sharingNow = withPosition.filter((p) => now - p.ts! < 15 * 60_000).length;
 
   return <div className="dashboard-grid">
     <section className="map-card">

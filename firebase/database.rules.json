@@ -166,6 +166,44 @@
           }
         }
       }
+    },
+    "audit_connections": {
+      ".read": false,
+      "$eventId": {
+        ".write": "auth != null && (!data.exists() && (newData.child('canceladoPor').val() === auth.uid || newData.child('autor').val() === auth.uid))",
+        ".validate": "newData.hasChildren(['tipo', 'autor', 'ts'])",
+        "tipo": {
+          ".validate": "newData.isString()"
+        },
+        "autor": {
+          ".validate": "newData.isString()"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": true
+        }
+      }
+    },
+    "audit_views": {
+      ".read": false,
+      "$eventId": {
+        ".write": "auth != null && (!data.exists() && newData.child('viewerUid').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['viewerUid', 'targetUid', 'ts'])",
+        "viewerUid": {
+          ".validate": "newData.isString()"
+        },
+        "targetUid": {
+          ".validate": "newData.isString()"
+        },
+        "ts": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": true
+        }
+      }
     }
   }
 }

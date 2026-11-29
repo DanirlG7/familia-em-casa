@@ -3,7 +3,7 @@ export type Freshness = "recente" | "atrasada" | "antiga";
 /** "Há quanto tempo", em português, a partir da idade em milissegundos. */
 export function relativo(ageMs: number): string {
   const s = ageMs < 0 ? 0 : Math.floor(ageMs / 1000);
-  if (s < 60) return "agora";
+  if (s < 90) return "agora";
   const m = Math.floor(s / 60);
   if (m < 60) return `há ${m} min`;
   const h = Math.floor(m / 60);
