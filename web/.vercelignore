@@ -1,0 +1,10 @@
+.env*
+node_modules
+.next
+.vercel
+.git
+*.log
+*.tsbuildinfo
+*serviceAccount*.json
+*private*.pem
+*.key

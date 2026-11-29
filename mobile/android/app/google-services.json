@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "655981086648",
+    "firebase_url": "https://familia-em-casa-3cc3b-default-rtdb.firebaseio.com",
+    "project_id": "familia-em-casa-3cc3b",
+    "storage_bucket": "familia-em-casa-3cc3b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:655981086648:android:ded03e2d0102ca1e54314d",
+        "android_client_info": {
+          "package_name": "br.com.familia.familia_localizacao"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCeOVgwLmj0qvJ5D1Ix50cUtlShb_-ONA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,17 @@
+node_modules/
+.env*
+*.log
+firebase/.emulator-data/
+serviceAccount*.json
+mobile/dart_defines.json
+!.env.example
+.next/
+*.tsbuildinfo
+web/next-env.d.ts
+.vercel/
+*.zip
+.dart_tool/
+mobile/build/
+*.bak
+mobile/android/local.properties
+mobile/android/.gradle/

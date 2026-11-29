@@ -1,0 +1,171 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('sharing').child($uid).child('autorizados').child(auth.uid).val() === true)",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['nome'])",
+        "nome": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        },
+        "avisoChegada": {
+          ".validate": "newData.isBoolean()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "sharing": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['status'])",
+        "status": {
+          ".validate": "newData.val() === 'ativo' || newData.val() === 'pausado' || newData.val() === 'encerrado'"
+        },
+        "autorizados": {
+          "$viewer": {
+            ".validate": "newData.val() === true",
+            ".write": "auth != null && auth.uid === $viewer && !newData.exists()"
+          }
+        },
+        "$other": {
+          ".validate": false
+        },
+        "nomes": {
+          "$viewer": {
+            ".write": "auth != null && auth.uid === $viewer && !newData.exists()",
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+          }
+        }
+      }
+    },
+    "shared_with_me": {
+      "$viewer": {
+        ".read": "auth != null && auth.uid === $viewer",
+        "$owner": {
+          ".write": "auth != null && (auth.uid === $owner || (auth.uid === $viewer && !newData.exists()))",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "locations": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('sharing').child($uid).child('status').val() === 'ativo' && root.child('sharing').child($uid).child('autorizados').child(auth.uid).val() === true && (!data.exists() || data.child('ts').val() > now - 21600000)))",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('sharing').child($uid).child('status').val() === 'ativo')",
+        ".validate": "newData.hasChildren(['lat', 'lng', 'ts'])",
+        "lat": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "lng": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "ts": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+        },
+        "acc": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "invites": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.child('de').val() === auth.uid) || (data.exists() && data.child('de').val() === auth.uid) || (data.exists() && data.child('usado').val() === false && newData.child('usado').val() === true && newData.child('aceitoPor').val() === auth.uid && newData.child('de').val() === data.child('de').val() && newData.child('deNome').val() === data.child('deNome').val() && newData.child('expira').val() === data.child('expira').val() && data.child('de').val() !== auth.uid && data.child('expira').val() > now))",
+        ".validate": "newData.hasChildren(['de', 'expira', 'usado'])",
+        "de": {
+          ".validate": "newData.isString()"
+        },
+        "expira": {
+          ".validate": "newData.isNumber()"
+        },
+        "usado": {
+          ".validate": "newData.isBoolean()"
+        },
+        "aceitoPor": {
+          ".validate": "newData.isString()"
+        },
+        "$other": {
+          ".validate": false
+        },
+        "deNome": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "aceitoNome": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        }
+      }
+    },
+    "my_invites": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$code": {
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "home_private": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['lat', 'lng', 'raio'])",
+        "lat": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "lng": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "raio": {
+          ".validate": "newData.isNumber() && newData.val() >= 50 && newData.val() <= 2000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "arrivals": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('sharing').child($uid).child('status').val() === 'ativo' && root.child('sharing').child($uid).child('autorizados').child(auth.uid).val() === true))",
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('sharing').child($uid).child('status').val() === 'ativo' && root.child('users').child($uid).child('avisoChegada').val() === true))",
+        ".validate": "newData.hasChildren(['ts', 'nome'])",
+        "ts": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+        },
+        "nome": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "push_tokens": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$key": {
+          ".validate": "newData.hasChildren(['token', 'ts'])",
+          "token": {
+            ".validate": "newData.isString() && newData.val().length > 20 && newData.val().length <= 4096"
+          },
+          "plataforma": {
+            ".validate": "newData.isString() && newData.val().length <= 20"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}
