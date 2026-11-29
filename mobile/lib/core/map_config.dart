@@ -4,8 +4,8 @@ const String kTomTomKey = String.fromEnvironment('TOMTOM_KEY');
 
 enum MapLayerMode { ruas, onibus }
 
-/// Tiles de ruas nítidas em português (256 px, sem depender de chave).
-const String kStreetsTileUrl = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+/// Tiles de ruas nítidas em português (OpenStreetMap 256 px, sem depender de chave).
+const String kStreetsTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 /// Tiles de transporte público (linhas de ônibus, terminais e paradas).
 const String kBusTileUrl = 'https://tile.memomaps.de/tilegen/{z}/{x}/{y}.png';

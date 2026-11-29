@@ -21,7 +21,7 @@ List<Widget> mapAttribution(MapLayerMode mode) => [
           TextSourceAttribution(
             mode == MapLayerMode.onibus
                 ? '© OpenStreetMap · © ÖPNVKarte'
-                : '© OpenStreetMap · © CARTO',
+                : '© OpenStreetMap',
           ),
         ],
       ),

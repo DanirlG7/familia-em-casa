@@ -505,7 +505,7 @@ function Admin({ user }: { user: User }) {
                 </div>
                 <span className="live-pill"><span className="live-dot" /> Visão Admin</span>
               </div>
-              <div className="map-frame" style={{ height: "480px" }}>
+              <div className="map-frame">
                 <MapView
                   people={mapPeople}
                   nowMs={Date.now()}

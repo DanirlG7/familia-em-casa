@@ -27,10 +27,9 @@ function createBaseTileLayer(mode: LayerMode): L.TileLayer {
       attribution: "© OpenStreetMap · © ÖPNVKarte",
     });
   }
-  return L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    subdomains: "abcd",
+  return L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
-    attribution: "© OpenStreetMap · © CARTO",
+    attribution: "© OpenStreetMap",
   });
 }
 
