@@ -2,7 +2,9 @@
 import dynamic from "next/dynamic";
 import { User } from "firebase/auth";
 import { useEffect, useMemo, useState } from "react";
+import BusLiveDrawer from "@/components/BusLiveDrawer";
 import Shell from "@/components/Shell";
+import type { BusPanel } from "@/lib/transit";
 import type { Person } from "@/lib/usePeople";
 
 const MapView = dynamic(() => import("@/components/MapView"), { ssr: false });
@@ -80,6 +82,10 @@ function Admin({ user }: { user: User }) {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("todos");
+  const [busDrawer, setBusDrawer] = useState<{ open: boolean; panel: BusPanel; contextLabel?: string }>({
+    open: false,
+    panel: "live",
+  });
 
   useEffect(() => {
     let live = true;
@@ -500,7 +506,11 @@ function Admin({ user }: { user: User }) {
                 <span className="live-pill"><span className="live-dot" /> Visão Admin</span>
               </div>
               <div className="map-frame" style={{ height: "480px" }}>
-                <MapView people={mapPeople} nowMs={Date.now()} />
+                <MapView
+                  people={mapPeople}
+                  nowMs={Date.now()}
+                  onOpenBusLive={(panel = "live", contextLabel) => setBusDrawer({ open: true, panel, contextLabel })}
+                />
               </div>
               <div className="map-card-footer">
                 <span>📍 Exibindo {mapPeople.length} membro(s) com posição ativa</span>
@@ -510,6 +520,12 @@ function Admin({ user }: { user: User }) {
           )}
         </>
       )}
+      <BusLiveDrawer
+        open={busDrawer.open}
+        initialPanel={busDrawer.panel}
+        contextLabel={busDrawer.contextLabel}
+        onClose={() => setBusDrawer((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { onValue, ref } from "firebase/database";
 import { useEffect, useState } from "react";
 import { fb } from "./firebaseClient";
+import { computeSpeedKmh } from "./transit";
 
 export interface Person {
   uid: string;
@@ -10,9 +11,10 @@ export interface Person {
   lng?: number;
   ts?: number;
   acc?: number;
+  speedKmh?: number;
 }
 
-const SEM_POSICAO = { lat: undefined, lng: undefined, ts: undefined, acc: undefined };
+const SEM_POSICAO = { lat: undefined, lng: undefined, ts: undefined, acc: undefined, speedKmh: undefined };
 
 /**
  * Pessoas que compartilham comigo + última posição, em tempo real.
@@ -34,6 +36,7 @@ export function usePeople(myUid: string) {
       let stopped = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let unsubLoc: (() => void) | undefined;
+      let prevFix: { lat: number; lng: number; ts: number } | null = null;
 
       const listen = () => {
         unsubLoc = onValue(
@@ -41,12 +44,23 @@ export function usePeople(myUid: string) {
           (snap) => {
             const v = snap.val();
             if (v && typeof v.lat === "number" && typeof v.lng === "number" && typeof v.ts === "number") {
-              patch(owner, { lat: v.lat, lng: v.lng, ts: v.ts, acc: typeof v.acc === "number" ? v.acc : undefined });
+              const currFix = { lat: v.lat, lng: v.lng, ts: v.ts };
+              const speed = prevFix && currFix.ts !== prevFix.ts ? computeSpeedKmh(prevFix, currFix) : null;
+              prevFix = currFix;
+              patch(owner, {
+                lat: v.lat,
+                lng: v.lng,
+                ts: v.ts,
+                acc: typeof v.acc === "number" ? v.acc : undefined,
+                ...(speed !== null ? { speedKmh: speed } : {}),
+              });
             } else {
+              prevFix = null;
               patch(owner, SEM_POSICAO);
             }
           },
           () => {
+            prevFix = null;
             patch(owner, SEM_POSICAO);
             if (!stopped) timer = setTimeout(listen, 6000);
           },

@@ -1,8 +1,35 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
+
+/// Calcula velocidade aproximada (km/h) entre duas leituras consecutivas no cliente.
+double? computeSpeedKmh(
+  double lat1,
+  double lng1,
+  int ts1,
+  double lat2,
+  double lng2,
+  int ts2,
+) {
+  final dtMs = ts2 - ts1;
+  if (dtMs < 5000 || dtMs > 180000) return null;
+
+  const r = 6371000.0;
+  double toRad(double deg) => deg * math.pi / 180.0;
+  final dLat = toRad(lat2 - lat1);
+  final dLng = toRad(lng2 - lng1);
+  final a = math.pow(math.sin(dLat / 2), 2) +
+      math.cos(toRad(lat1)) * math.cos(toRad(lat2)) * math.pow(math.sin(dLng / 2), 2);
+  final dist = 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+
+  if (dist < 25) return 0.0;
+  final kmh = (dist / (dtMs / 1000.0)) * 3.6;
+  if (!kmh.isFinite || kmh >= 160) return null;
+  return kmh.roundToDouble();
+}
 
 class Person {
   const Person({
@@ -13,6 +40,7 @@ class Person {
     this.lng,
     this.tsMs,
     this.acc,
+    this.speedKmh,
   });
 
   final String uid;
@@ -22,13 +50,22 @@ class Person {
   final double? lng;
   final int? tsMs;
   final double? acc;
+  final double? speedKmh;
 
   bool get hasLocation => lat != null && lng != null && tsMs != null;
 
-  Person withName(String n) =>
-      Person(uid: uid, nome: n, isMe: isMe, lat: lat, lng: lng, tsMs: tsMs, acc: acc);
+  Person withName(String n) => Person(
+        uid: uid,
+        nome: n,
+        isMe: isMe,
+        lat: lat,
+        lng: lng,
+        tsMs: tsMs,
+        acc: acc,
+        speedKmh: speedKmh,
+      );
 
-  Person withLoc(Loc? l) => Person(
+  Person withLoc(Loc? l, {double? speedKmh}) => Person(
         uid: uid,
         nome: nome,
         isMe: isMe,
@@ -36,6 +73,7 @@ class Person {
         lng: l?.lng,
         tsMs: l?.ts,
         acc: l?.acc,
+        speedKmh: l == null ? null : (speedKmh ?? this.speedKmh),
       );
 }
 
@@ -85,6 +123,7 @@ class MapPeopleController extends ChangeNotifier {
   final Map<String, List<StreamSubscription<dynamic>>> _subs = {};
   final Map<String, int> _lastArrival = {};
   final Map<String, int> _lastLoggedView = {};
+  final Map<String, Loc> _prevLoc = {};
   StreamSubscription<DatabaseEvent>? _ownersSub;
   StreamSubscription<DatabaseEvent>? _offsetSub;
   int _offsetMs = 0;
@@ -159,7 +198,17 @@ class MapPeopleController extends ChangeNotifier {
       _watch<Loc>('locations/$uid', _parseLoc).listen((loc) {
         final p = people[uid];
         if (p == null) return;
-        people[uid] = p.withLoc(loc);
+        double? speed;
+        if (loc != null) {
+          final prev = _prevLoc[uid];
+          if (prev != null && loc.ts != prev.ts) {
+            speed = computeSpeedKmh(prev.lat, prev.lng, prev.ts, loc.lat, loc.lng, loc.ts);
+          }
+          _prevLoc[uid] = loc;
+        } else {
+          _prevLoc.remove(uid);
+        }
+        people[uid] = p.withLoc(loc, speedKmh: speed);
         if (!isMe && loc != null) {
           _logViewIfDue(uid, p.nome);
         }
@@ -191,6 +240,7 @@ class MapPeopleController extends ChangeNotifier {
       s.cancel();
     }
     _lastArrival.remove(uid);
+    _prevLoc.remove(uid);
     people.remove(uid);
   }
 

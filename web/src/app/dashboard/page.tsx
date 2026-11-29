@@ -2,9 +2,12 @@
 import dynamic from "next/dynamic";
 import { push, ref, set } from "firebase/database";
 import { useEffect, useMemo, useRef, useState } from "react";
+import BusLiveDrawer from "@/components/BusLiveDrawer";
 import Shell from "@/components/Shell";
 import { fb } from "@/lib/firebaseClient";
 import { COR, nivel, relativo } from "@/lib/freshness";
+import type { BusPanel } from "@/lib/transit";
+import { useAddresses } from "@/lib/useAddresses";
 import { usePeople } from "@/lib/usePeople";
 
 const MapView = dynamic(() => import("@/components/MapView"), { ssr: false });
@@ -15,9 +18,14 @@ function Dashboard({ uid }: { uid: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [focus, setFocus] = useState<{ lat: number; lng: number; n: number } | undefined>();
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
+  const [busDrawer, setBusDrawer] = useState<{ open: boolean; panel: BusPanel; contextLabel?: string }>({
+    open: false,
+    panel: "live",
+  });
   const loggedRef = useRef<Record<string, number>>({});
 
   const list = useMemo(() => Object.values(people).sort((a, b) => a.nome.localeCompare(b.nome)), [people]);
+  const addresses = useAddresses(list);
   const withPosition = list.filter((p) => p.lat !== undefined && p.lng !== undefined && p.ts !== undefined);
   const sharingNow = withPosition.filter((p) => now - p.ts! < 15 * 60_000).length;
 
@@ -51,7 +59,7 @@ function Dashboard({ uid }: { uid: string }) {
   return <div className="dashboard-grid">
     <section className="map-card">
       <div className="map-card-header"><div><span className="section-kicker">VISÃO DA FAMÍLIA</span><h2>Localizações</h2><p>Veja no mapa quem escolheu compartilhar com você.</p></div><span className="live-pill"><span className="live-dot" /> Ao vivo</span></div>
-      <div className="map-frame"><MapView people={list} nowMs={now} focus={focus} /></div>
+      <div className="map-frame"><MapView people={list} nowMs={now} focus={focus} addresses={addresses} onOpenBusLive={(panel = "live", contextLabel) => setBusDrawer({ open: true, panel, contextLabel })} /></div>
       <div className="map-card-footer"><span><span className="map-footer-icon">⌖</span> Cuiabá e região</span><span className="map-footer-update"><span className="live-dot" /> Atualização em tempo real</span></div>
     </section>
 
@@ -67,14 +75,17 @@ function Dashboard({ uid }: { uid: string }) {
             const freshness = hasLocation ? nivel(age) : null;
             const label = !hasLocation ? "Sem posição agora" : age < 60_000 ? "Atualizada agora" : freshness === "recente" ? "Posição recente" : freshness === "atrasada" ? "Pode estar atrasada" : "Posição antiga";
             const isExpanded = expandedUid === person.uid;
+            const address = addresses[person.uid];
+            const inTransit = typeof person.speedKmh === "number" && person.speedKmh >= 12;
+            const busContext = `${person.nome} · ${address ?? "Cuiabá"}`;
             return <article className={`person-card ${isExpanded ? "expanded" : ""}`} key={person.uid}>
               <div className="person-row">
                 <span className="person-avatar" style={{ background: hasLocation ? `${COR[freshness!]}18` : "var(--surface-muted)", color: hasLocation ? COR[freshness!] : "var(--text-soft)" }}>{person.nome.charAt(0).toUpperCase()}</span>
-                <div className="person-info"><strong>{person.nome}</strong><span><i className="person-status-dot" style={{ background: hasLocation ? COR[freshness!] : "var(--border-strong)" }} />{label}</span>{hasLocation && age >= 60_000 && <small>Atualizada {relativo(age)}</small>}</div>
+                <div className="person-info"><strong>{person.nome}</strong><span><i className="person-status-dot" style={{ background: hasLocation ? COR[freshness!] : "var(--border-strong)" }} />{label}</span>{hasLocation && address && <small className="person-address">📍 {address}</small>}{hasLocation && inTransit && <span className="transit-badge">🚌 Em deslocamento (~{person.speedKmh} km/h)</span>}{hasLocation && age >= 60_000 && <small>Atualizada {relativo(age)}</small>}</div>
                 {hasLocation && <button className="locate-button" onClick={() => setFocus({ lat: person.lat!, lng: person.lng!, n: Date.now() })} aria-label={`Centralizar mapa em ${person.nome}`} title={`Centralizar ${person.nome} no mapa`}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v2M22 12h-2M12 22v-2M2 12h2"/></svg></button>}
                 <button className={`person-expand ${isExpanded ? "open" : ""}`} onClick={() => setExpandedUid(isExpanded ? null : person.uid)} aria-label={`${isExpanded ? "Fechar" : "Ver detalhes de"} ${person.nome}`} aria-expanded={isExpanded}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
               </div>
-              {isExpanded && <div className="person-details"><span>Precisão do GPS <strong>{typeof person.acc === "number" ? `± ${Math.round(person.acc)} m` : "indisponível"}</strong></span><span>Última atualização <strong>{hasLocation ? age < 60_000 ? "agora" : relativo(age) : "sem posição"}</strong></span></div>}
+              {isExpanded && <div className="person-details"><span>Precisão do GPS <strong>{typeof person.acc === "number" ? `± ${Math.round(person.acc)} m` : "indisponível"}</strong></span><span>Última atualização <strong>{hasLocation ? age < 60_000 ? "agora" : relativo(age) : "sem posição"}</strong></span>{address && <span className="person-details-full">Endereço aproximado <strong>📍 {address}</strong></span>}{hasLocation && <button type="button" className="person-bus-action" onClick={() => setBusDrawer({ open: true, panel: "live", contextLabel: busContext })}>🚌 Ver ônibus por perto</button>}</div>}
             </article>;
           })}
         </div>}
@@ -82,5 +93,11 @@ function Dashboard({ uid }: { uid: string }) {
         <p className="privacy-note"><span aria-hidden="true">♡</span> Você só vê quem autorizou o compartilhamento com você.</p>
       </div>
     </details>
+    <BusLiveDrawer
+      open={busDrawer.open}
+      initialPanel={busDrawer.panel}
+      contextLabel={busDrawer.contextLabel}
+      onClose={() => setBusDrawer((prev) => ({ ...prev, open: false }))}
+    />
   </div>;
 }
