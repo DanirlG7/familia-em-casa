@@ -1,17 +1,16 @@
-/// Chave do TomTom, injetada na compilação (usada na geocodificação reversa):
+/// Chave do TomTom, injetada na compilação (tiles GPS + geocodificação reversa):
 ///   flutter run --dart-define-from-file=dart_defines.json
 const String kTomTomKey = String.fromEnvironment('TOMTOM_KEY');
 
-enum MapLayerMode { ruas, onibus }
+bool get hasTomTomKey => kTomTomKey.trim().isNotEmpty;
 
-/// Tiles de ruas nítidas em português (OpenStreetMap 256 px, sem depender de chave).
+enum MapLayerMode { gps, ruas }
+
+/// Tiles detalhados OpenStreetMap (256 px).
 const String kStreetsTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-/// Tiles de transporte público (linhas de ônibus, terminais e paradas).
-const String kBusTileUrl = 'https://tile.memomaps.de/tilegen/{z}/{x}/{y}.png';
-
-/// Tamanho nativo de tile (256 px mantém rótulos de ruas grandes e nítidos).
+/// Tamanho nativo de tile (256 px mantém rótulos legíveis e nítidos).
 const int kTileSize = 256;
 
 String get tomtomTileUrl =>
-    'https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png?key=$kTomTomKey&tileSize=$kTileSize';
+    'https://api.tomtom.com/map/1/tile/basic/main/{z}/{x}/{y}.png?key=${Uri.encodeQueryComponent(kTomTomKey.trim())}&tileSize=$kTileSize';

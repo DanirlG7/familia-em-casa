@@ -84,4 +84,88 @@ void main() {
     expect(stops.first.shelter, isTrue);
     expect(stops.last.name, isNull);
   });
+
+  test('parseLiveBuses extrai e ordena veículos válidos do Ponto.OS', () {
+    final buses = parseLiveBuses({
+      'data': [
+        {
+          'id': '1170_2104',
+          'prefixoVeiculo': '2104',
+          'placaVeiculo': 'RRW8C96',
+          'gps': {'latitude': -15.61415, 'longitude': -56.10919},
+          'velocidadeAtual': 25.4,
+          'orientacaoInt': 212,
+          'pontoMaisProximo': 'FEIRA DO PORTO II',
+          'sinotico': {
+            'idLinha': 'lin319',
+            'numeroLinha': '319',
+            'nomeLinha': 'TRES BARRAS / PORTO',
+            'nomeTrajeto': 'Altos da Gloria',
+            'percentTrajeto': 97,
+          },
+        },
+        {
+          'id': '1170_1121',
+          'prefixoVeiculo': '1121',
+          'gps': {
+            'coordinates': [-56.0339, -15.5746]
+          },
+          'velocidadeAtual': 4,
+          'sinotico': {'idLinha': 'lin308', 'numeroLinha': '308', 'nomeLinha': 'TERM. CPA 3'},
+        },
+        {'id': 'invalido', 'gps': <String, dynamic>{}},
+      ],
+    });
+    expect(buses.length, 2);
+    expect(buses.first.numeroLinha, '308');
+    expect(buses.last.numeroLinha, '319');
+    expect(buses.last.speedKmh, 25);
+    expect(buses.last.pontoMaisProximo, 'FEIRA DO PORTO II');
+  });
+
+  test('decodePolyline e formatMinutesToHHMM convertem corretamente', () {
+    final pts = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+    expect(pts.length, 3);
+    expect(pts.first.latitude, closeTo(38.5, 0.0001));
+    expect(pts.first.longitude, closeTo(-120.2, 0.0001));
+    expect(pts.last.latitude, closeTo(43.252, 0.0001));
+
+    expect(formatMinutesToHHMM(290), '04:50');
+    expect(formatMinutesToHHMM(1450), '00:10');
+  });
+
+  test('parseBusNetwork mapeia lines, stops e trajetos', () {
+    final net = parseBusNetwork({
+      'v': 1,
+      'lines': [
+        ['lin308', '308', 'TERM. CPA 3 / RIBEIRÃO DO LIPA']
+      ],
+      'stops': [
+        ['s1', 'TERMINAL CPA 3', -15.55, -56.04, 'Av. Cpa'],
+        ['s2', 'ANTARCTICA', -15.58, -56.11, 'Av. Antartica'],
+      ],
+      'trajetos': [
+        {
+          'id': 'traj1',
+          'l': 0,
+          's': 'ida',
+          'headsign': 'Term CPA 3',
+          'ag': 'VPAR',
+          'km': 21.9,
+          'min': 77,
+          'p': [0, 1, 999],
+          'poly': '_p~iF~ps|U_ulLnnqC',
+          'h': {
+            'u': [300, 360],
+            's': [330],
+            'd': [400]
+          },
+        }
+      ],
+    });
+    expect(net, isNotNull);
+    expect(net!.lines.first.numero, '308');
+    expect(net.trajetos.first.stopIndices, [0, 1]);
+    expect(net.trajetos.first.horariosUteis, [300, 360]);
+  });
 }

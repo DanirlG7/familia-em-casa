@@ -18,7 +18,8 @@ function Dashboard({ uid }: { uid: string }) {
   const [now, setNow] = useState(() => Date.now());
   const [focus, setFocus] = useState<{ lat: number; lng: number; n: number } | undefined>();
   const [expandedUid, setExpandedUid] = useState<string | null>(null);
-  const [busDrawer, setBusDrawer] = useState<{ open: boolean; panel: BusPanel; contextLabel?: string }>({
+  const [activeBusLineId, setActiveBusLineId] = useState<string | null>(null);
+  const [busDrawer, setBusDrawer] = useState<{ open: boolean; panel: BusPanel; contextLabel?: string; lineId?: string }>({
     open: false,
     panel: "live",
   });
@@ -59,7 +60,7 @@ function Dashboard({ uid }: { uid: string }) {
   return <div className="dashboard-grid">
     <section className="map-card">
       <div className="map-card-header"><div><span className="section-kicker">VISÃO DA FAMÍLIA</span><h2>Localizações</h2><p>Veja no mapa quem escolheu compartilhar com você.</p></div><span className="live-pill"><span className="live-dot" /> Ao vivo</span></div>
-      <div className="map-frame"><MapView people={list} nowMs={now} focus={focus} addresses={addresses} onOpenBusLive={(panel = "live", contextLabel) => setBusDrawer({ open: true, panel, contextLabel })} /></div>
+      <div className="map-frame"><MapView people={list} nowMs={now} focus={focus} addresses={addresses} activeBusLineId={activeBusLineId} onClearBusLine={() => setActiveBusLineId(null)} onOpenBusLive={(panel = "live", contextLabel, lineId) => setBusDrawer({ open: true, panel, contextLabel, lineId })} /></div>
       <div className="map-card-footer"><span><span className="map-footer-icon">⌖</span> Cuiabá e região</span><span className="map-footer-update"><span className="live-dot" /> Atualização em tempo real</span></div>
     </section>
 
@@ -96,7 +97,14 @@ function Dashboard({ uid }: { uid: string }) {
     <BusLiveDrawer
       open={busDrawer.open}
       initialPanel={busDrawer.panel}
+      initialLineId={busDrawer.lineId}
       contextLabel={busDrawer.contextLabel}
+      onSelectOnMap={({ lineId, lat, lng }) => {
+        setActiveBusLineId(lineId);
+        if (typeof lat === "number" && typeof lng === "number") {
+          setFocus({ lat, lng, n: Date.now() });
+        }
+      }}
       onClose={() => setBusDrawer((prev) => ({ ...prev, open: false }))}
     />
   </div>;

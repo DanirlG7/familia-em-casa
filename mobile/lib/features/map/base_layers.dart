@@ -3,11 +3,13 @@ import 'package:flutter_map/flutter_map.dart';
 
 import '../../core/map_config.dart';
 
-/// Camada base de tiles com suporte a alternância instantânea entre Ruas e Ônibus.
+bool _usesTomTom(MapLayerMode mode) => mode == MapLayerMode.gps && hasTomTomKey;
+
+/// Camada base de tiles com alternância instantânea entre GPS (TomTom limpo) e Ruas (OSM).
 List<Widget> mapTileLayers(MapLayerMode mode) => [
       TileLayer(
         key: ValueKey(mode),
-        urlTemplate: mode == MapLayerMode.onibus ? kBusTileUrl : kStreetsTileUrl,
+        urlTemplate: _usesTomTom(mode) ? tomtomTileUrl : kStreetsTileUrl,
         userAgentPackageName: 'br.com.familia.familia_localizacao',
         tileSize: kTileSize.toDouble(),
       ),
@@ -18,16 +20,12 @@ List<Widget> mapAttribution(MapLayerMode mode) => [
         alignment: AttributionAlignment.bottomLeft,
         showFlutterMapAttribution: false,
         attributions: [
-          TextSourceAttribution(
-            mode == MapLayerMode.onibus
-                ? '© OpenStreetMap · © ÖPNVKarte'
-                : '© OpenStreetMap',
-          ),
+          TextSourceAttribution(_usesTomTom(mode) ? '© TomTom' : '© OpenStreetMap'),
         ],
       ),
     ];
 
-/// Mantido para compatibilidade com a tela Minha Casa (exibe ruas nítidas sempre).
-List<Widget> tomtomTile() => mapTileLayers(MapLayerMode.ruas);
+/// Mantido para compatibilidade com a tela Minha Casa (exibe mapa GPS limpo sempre).
+List<Widget> tomtomTile() => mapTileLayers(MapLayerMode.gps);
 
-List<Widget> tomtomAttribution() => mapAttribution(MapLayerMode.ruas);
+List<Widget> tomtomAttribution() => mapAttribution(MapLayerMode.gps);

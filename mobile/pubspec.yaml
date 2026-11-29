@@ -1,7 +1,7 @@
 name: familia_localizacao
 description: App privado para a família compartilhar localização ao vivo.
 publish_to: "none"
-version: 1.2.1-teste+3
+version: 1.2.1-teste+4
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

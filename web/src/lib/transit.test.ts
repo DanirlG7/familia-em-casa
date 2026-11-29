@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   computeSpeedKmh,
   coordCacheKey,
+  decodePolyline,
+  formatMinutesToHHMM,
   formatNominatimAddress,
   formatTomTomAddress,
   haversineMeters,
+  parseBusNetwork,
+  parseLiveBuses,
   parseOverpassBusStops,
 } from "./transit";
 
@@ -102,5 +106,97 @@ describe("transit helpers", () => {
     });
     expect(stops[1].name).toBeNull();
     expect(stops[1].shelter).toBe(false);
+  });
+
+  it("parseLiveBuses extrai e ordena ônibus válidos do Ponto.OS", () => {
+    const sample = {
+      data: [
+        {
+          id: "1170_2104",
+          prefixoVeiculo: "2104",
+          placaVeiculo: "RRW8C96",
+          gps: { latitude: -15.61415, longitude: -56.10919 },
+          velocidadeAtual: 25.4,
+          orientacaoInt: 212,
+          dataTransmissao: "2026-11-29T20:42:33.000Z",
+          nomeEmpresa: "RÁPIDO CUIABÁ",
+          pontoMaisProximo: "FEIRA DO PORTO II",
+          sinotico: {
+            idLinha: "lin319",
+            numeroLinha: "319",
+            nomeLinha: "TRES BARRAS / PORTO",
+            idTrajeto: "traj319",
+            nomeTrajeto: "Altos da Gloria",
+            sentidoTrajeto: "ida",
+            percentTrajeto: 97,
+            partidaProgramada: "15:50",
+            previsaoChegada: "00:03:02",
+          },
+        },
+        {
+          id: "1170_1121",
+          prefixoVeiculo: "1121",
+          gps: { coordinates: [-56.0339, -15.5746] },
+          velocidadeAtual: 4,
+          sinotico: { idLinha: "lin308", numeroLinha: "308", nomeLinha: "TERM. CPA 3" },
+        },
+        { id: "broken", gps: {} },
+      ],
+    };
+    const buses = parseLiveBuses(sample);
+    expect(buses).toHaveLength(2);
+    expect(buses[0].numeroLinha).toBe("308");
+    expect(buses[0].lat).toBeCloseTo(-15.5746, 4);
+    expect(buses[1].numeroLinha).toBe("319");
+    expect(buses[1].speedKmh).toBe(25);
+    expect(buses[1].pontoMaisProximo).toBe("FEIRA DO PORTO II");
+  });
+
+  it("decodePolyline decodifica polyline Google padrão 1e-5", () => {
+    const pts = decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+    expect(pts).toHaveLength(3);
+    expect(pts[0][0]).toBeCloseTo(38.5, 4);
+    expect(pts[0][1]).toBeCloseTo(-120.2, 4);
+    expect(pts[2][0]).toBeCloseTo(43.252, 4);
+    expect(pts[2][1]).toBeCloseTo(-126.453, 4);
+    expect(decodePolyline("")).toEqual([]);
+  });
+
+  it("formatMinutesToHHMM formata minutos e virada de meia-noite", () => {
+    expect(formatMinutesToHHMM(290)).toBe("04:50");
+    expect(formatMinutesToHHMM(1450)).toBe("00:10");
+    expect(formatMinutesToHHMM(NaN)).toBe("--:--");
+  });
+
+  it("parseBusNetwork mapeia lines, stops e trajetos de rede.json", () => {
+    const raw = {
+      v: 1,
+      lines: [["lin308", "308", "TERM. CPA 3 / RIBEIRÃO DO LIPA"]],
+      stops: [
+        ["s1", "TERMINAL CPA 3", -15.55, -56.04, "Av. Cpa"],
+        ["s2", "ANTARCTICA", -15.58, -56.11, "Av. Antartica"],
+      ],
+      trajetos: [
+        {
+          id: "traj1",
+          l: 0,
+          s: "ida",
+          headsign: "Term CPA 3",
+          ag: "VPAR",
+          km: 21.9,
+          min: 77,
+          p: [0, 1, 999],
+          poly: "_p~iF~ps|U_ulLnnqC",
+          h: { u: [300, 360], s: [330], d: [400] },
+        },
+      ],
+    };
+    const net = parseBusNetwork(raw);
+    expect(net).not.toBeNull();
+    expect(net!.lines[0].numero).toBe("308");
+    expect(net!.stops).toHaveLength(2);
+    expect(net!.trajetos[0].idLinha).toBe("lin308");
+    expect(net!.trajetos[0].stopIndices).toEqual([0, 1]);
+    expect(net!.trajetos[0].horarios.u).toEqual([300, 360]);
   });
 });

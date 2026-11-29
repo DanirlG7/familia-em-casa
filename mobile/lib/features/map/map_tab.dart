@@ -31,11 +31,14 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   bool _ready = false;
   bool _fitted = false;
   Timer? _tick;
+  Timer? _busPollTimer;
 
-  MapLayerMode _layer = MapLayerMode.ruas;
-  List<BusStop> _busStops = const [];
-  Timer? _stopsDebounce;
-  bool _zoomHint = false;
+  MapLayerMode _layer = MapLayerMode.gps;
+  String? _activeBusLineId;
+  String _activeBusLineLabel = '';
+  List<List<LatLng>> _routePolylines = const [];
+  List<BusNetworkStop> _routeStops = const [];
+  List<LiveBus> _liveBuses = const [];
 
   String? _selectedUid;
   final Map<String, String> _addresses = {};
@@ -57,7 +60,7 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
   void dispose() {
     widget.controller.removeListener(_maybeFit);
     _tick?.cancel();
-    _stopsDebounce?.cancel();
+    _busPollTimer?.cancel();
     _map.dispose();
     super.dispose();
   }
@@ -89,67 +92,106 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  void _scheduleLoadStops(LatLng center, double zoom, {bool immediate = false}) {
-    _stopsDebounce?.cancel();
-    if (_layer != MapLayerMode.onibus) {
-      if (_busStops.isNotEmpty || _zoomHint) {
-        setState(() {
-          _busStops = const [];
-          _zoomHint = false;
-        });
-      }
-      return;
-    }
-
-    if (zoom < 14) {
-      if (_busStops.isNotEmpty || !_zoomHint) {
-        setState(() {
-          _busStops = const [];
-          _zoomHint = true;
-        });
-      }
-      return;
-    }
-
-    if (_zoomHint) {
-      setState(() => _zoomHint = false);
-    }
-
-    void run() {
-      BusStopsService.instance.fetchNearby(center.latitude, center.longitude).then((stops) {
-        if (!mounted || _layer != MapLayerMode.onibus) return;
-        setState(() => _busStops = stops);
-      });
-    }
-
-    if (immediate) {
-      run();
-    } else {
-      _stopsDebounce = Timer(const Duration(milliseconds: 500), run);
-    }
+  void _clearBusRoute() {
+    _busPollTimer?.cancel();
+    _busPollTimer = null;
+    setState(() {
+      _activeBusLineId = null;
+      _activeBusLineLabel = '';
+      _routePolylines = const [];
+      _routeStops = const [];
+      _liveBuses = const [];
+    });
   }
 
-  void _setLayer(MapLayerMode next) {
-    if (_layer == next) return;
-    setState(() => _layer = next);
-    if (next == MapLayerMode.onibus && _ready) {
-      _scheduleLoadStops(_map.camera.center, _map.camera.zoom, immediate: true);
-    } else {
-      _stopsDebounce?.cancel();
+  Future<void> _activateBusRoute(BusMapSelection sel) async {
+    _busPollTimer?.cancel();
+    setState(() {
+      _activeBusLineId = sel.lineId;
+      _activeBusLineLabel = 'Linha';
+      _routePolylines = const [];
+      _routeStops = const [];
+      _liveBuses = const [];
+    });
+
+    final hasCenter = sel.lat != null && sel.lng != null;
+    if (hasCenter && _ready) {
+      _map.move(LatLng(sel.lat!, sel.lng!), 15.5);
+    }
+
+    final net = await BusStopsService.instance.fetchNetwork();
+    if (!mounted || _activeBusLineId != sel.lineId) return;
+    if (net != null) {
+      final line = net.lines.where((l) => l.id == sel.lineId || l.numero == sel.lineId).firstOrNull;
+      final trajetos = net.trajetos.where((t) => t.idLinha == sel.lineId || t.numeroLinha == sel.lineId).toList();
+      final polys = <List<LatLng>>[];
+      final seenStopIds = <String>{};
+      final stops = <BusNetworkStop>[];
+      final allBounds = <LatLng>[];
+
+      for (final t in trajetos) {
+        final decoded = decodePolyline(t.poly);
+        if (decoded.length >= 2) {
+          polys.add(decoded);
+          allBounds.addAll(decoded);
+        }
+        for (final idx in t.stopIndices) {
+          final st = net.stops[idx];
+          if (st.lat.isFinite && st.lng.isFinite && seenStopIds.add(st.id)) {
+            stops.add(st);
+          }
+        }
+      }
+
       setState(() {
-        _busStops = const [];
-        _zoomHint = false;
+        _activeBusLineLabel = line != null ? '${line.numero} · ${line.nome}' : sel.lineId;
+        _routePolylines = polys;
+        _routeStops = stops;
+      });
+
+      if (!hasCenter && allBounds.length >= 2 && _ready) {
+        _map.fitCamera(CameraFit.coordinates(
+          coordinates: allBounds,
+          padding: const EdgeInsets.fromLTRB(50, 80, 50, 170),
+          maxZoom: 15,
+        ));
+      }
+    }
+
+    Future<void> refreshBuses() async {
+      final all = await BusStopsService.instance.fetchLiveBuses();
+      if (!mounted || _activeBusLineId != sel.lineId) return;
+      final matching = all.where((b) => b.idLinha == sel.lineId || b.numeroLinha == sel.lineId).toList();
+      setState(() {
+        _liveBuses = matching;
+        if (_activeBusLineLabel == 'Linha' && matching.isNotEmpty) {
+          _activeBusLineLabel = '${matching.first.numeroLinha} · ${matching.first.nomeLinha}';
+        }
       });
     }
+
+    await refreshBuses();
+    _busPollTimer = Timer.periodic(const Duration(seconds: 10), (_) => refreshBuses());
   }
 
-  void _openBusLive({BusLivePanel panel = BusLivePanel.frota, String? contextLabel}) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
+  Future<void> _openBusLive({
+    BusLivePanel panel = BusLivePanel.frota,
+    String? lineId,
+    String? contextLabel,
+  }) async {
+    final result = await Navigator.of(context).push<BusMapSelection>(
+      MaterialPageRoute<BusMapSelection>(
         fullscreenDialog: true,
-        builder: (_) => BusLiveScreen(initialPanel: panel, contextLabel: contextLabel),
+        builder: (_) => BusLiveScreen(
+          initialPanel: panel,
+          initialLineId: lineId ?? _activeBusLineId,
+          contextLabel: contextLabel,
+        ),
       ),
     );
+    if (result != null && mounted) {
+      await _activateBusRoute(result);
+    }
   }
 
   Future<void> _selectPerson(Person p) async {
@@ -255,33 +297,38 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
     );
   }
 
-  void _detalhesPonto(BusStop stop) {
-    final title = stop.name ?? 'Ponto de ônibus';
-    final detalhes = <String>[
-      if (stop.shelter) 'Com abrigo',
-      if (stop.bench) 'Com banco',
-    ];
-
+  void _detalhesBus(LiveBus bus) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('🚏 $title', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            Text(detalhes.isEmpty ? 'Parada de transporte público' : detalhes.join(' · ')),
+            Text('🚌 Linha ${bus.numeroLinha} — ${bus.nomeLinha}', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            if (bus.nomeTrajeto != null) Text('Sentido: ${bus.nomeTrajeto}'),
+            Text('Veículo ${bus.prefixo}${bus.placa != null ? ' · ${bus.placa}' : ''} · ${bus.speedKmh} km/h'),
+            if (bus.pontoMaisProximo != null) Text('📍 Próximo ponto: ${bus.pontoMaisProximo}'),
+            if (bus.partidaProgramada != null || bus.previsaoChegada != null)
+              Text(
+                '⏱️ ${bus.partidaProgramada != null ? 'Saída ${bus.partidaProgramada}' : ''}'
+                '${bus.previsaoChegada != null ? ' · Previsão ${bus.previsaoChegada}' : ''}',
+              ),
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: () {
                 Navigator.pop(context);
-                _openBusLive(panel: BusLivePanel.pontos, contextLabel: title);
+                _openBusLive(
+                  panel: BusLivePanel.pontos,
+                  lineId: bus.idLinha,
+                  contextLabel: 'Linha ${bus.numeroLinha}',
+                );
               },
-              icon: const Icon(Icons.directions_bus),
-              label: const Text('Ver linhas e horários ao vivo'),
+              icon: const Icon(Icons.schedule),
+              label: const Text('Ver horários da linha'),
             ),
           ],
         ),
@@ -352,39 +399,74 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
               options: MapOptions(
                 initialCenter: const LatLng(-15.601, -56.097),
                 initialZoom: 15,
-                maxZoom: _layer == MapLayerMode.ruas ? 19 : 18,
+                maxZoom: _layer == MapLayerMode.gps ? 20 : 19,
                 onMapReady: () {
                   _ready = true;
                   _maybeFit();
                 },
-                onPositionChanged: (pos, _) {
-                  if (_layer == MapLayerMode.onibus) {
-                    _scheduleLoadStops(pos.center, pos.zoom);
-                  }
-                },
               ),
               children: [
                 ...mapTileLayers(_layer),
-                if (_layer == MapLayerMode.onibus && _busStops.isNotEmpty)
+                if (_routePolylines.isNotEmpty)
+                  PolylineLayer(polylines: [
+                    for (var i = 0; i < _routePolylines.length; i++)
+                      Polyline(
+                        points: _routePolylines[i],
+                        strokeWidth: 4.5,
+                        color: i == 0 ? const Color(0xFF187D63) : const Color(0xFF3949AB),
+                      ),
+                  ]),
+                if (_routeStops.isNotEmpty)
                   MarkerLayer(markers: [
-                    for (final stop in _busStops)
+                    for (final s in _routeStops)
                       Marker(
-                        point: LatLng(stop.lat, stop.lng),
-                        width: 26,
-                        height: 26,
-                        child: GestureDetector(
-                          onTap: () => _detalhesPonto(stop),
+                        point: LatLng(s.lat, s.lng),
+                        width: 10,
+                        height: 10,
+                        child: Tooltip(
+                          message: s.nome,
                           child: Container(
                             decoration: BoxDecoration(
-                              color: Colors.indigo.shade600,
+                              color: Colors.indigo.shade700,
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                              boxShadow: const [BoxShadow(blurRadius: 3, color: Colors.black26)],
+                              border: Border.all(color: Colors.white, width: 1.5),
                             ),
-                            child: const Icon(
-                              Icons.directions_bus_rounded,
-                              color: Colors.white,
-                              size: 14,
+                          ),
+                        ),
+                      ),
+                  ]),
+                if (_liveBuses.isNotEmpty)
+                  MarkerLayer(markers: [
+                    for (final bus in _liveBuses)
+                      Marker(
+                        point: LatLng(bus.lat, bus.lng),
+                        width: 78,
+                        height: 28,
+                        child: GestureDetector(
+                          onTap: () => _detalhesBus(bus),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF283593),
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(color: Colors.white, width: 2),
+                              boxShadow: const [BoxShadow(blurRadius: 5, color: Colors.black38)],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.directions_bus, color: Colors.white, size: 13),
+                                const SizedBox(width: 3),
+                                Text(
+                                  bus.numeroLinha,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -415,17 +497,17 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _LayerButton(
-                        label: 'Ruas',
-                        icon: Icons.map_outlined,
-                        selected: _layer == MapLayerMode.ruas,
-                        onTap: () => _setLayer(MapLayerMode.ruas),
+                        label: 'GPS',
+                        icon: Icons.my_location,
+                        selected: _layer == MapLayerMode.gps,
+                        onTap: () => setState(() => _layer = MapLayerMode.gps),
                       ),
                       const SizedBox(width: 4),
                       _LayerButton(
-                        label: 'Ônibus',
-                        icon: Icons.directions_bus_outlined,
-                        selected: _layer == MapLayerMode.onibus,
-                        onTap: () => _setLayer(MapLayerMode.onibus),
+                        label: 'Ruas',
+                        icon: Icons.map_outlined,
+                        selected: _layer == MapLayerMode.ruas,
+                        onTap: () => setState(() => _layer = MapLayerMode.ruas),
                       ),
                       const SizedBox(width: 4),
                       TextButton.icon(
@@ -433,10 +515,8 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         ),
-                        onPressed: () => _openBusLive(
-                          panel: _layer == MapLayerMode.onibus ? BusLivePanel.linhas : BusLivePanel.frota,
-                        ),
-                        icon: const Icon(Icons.schedule, size: 16),
+                        onPressed: () => _openBusLive(panel: BusLivePanel.frota),
+                        icon: const Icon(Icons.directions_bus_outlined, size: 16),
                         label: const Text('Ao vivo', style: TextStyle(fontSize: 12)),
                       ),
                     ],
@@ -444,21 +524,39 @@ class _MapTabState extends State<MapTab> with AutomaticKeepAliveClientMixin {
                 ),
               ),
             ),
-            if (_zoomHint && _layer == MapLayerMode.onibus)
+            if (_activeBusLineId != null)
               Positioned(
-                top: 62,
-                left: 16,
-                right: 16,
+                top: 60,
+                left: 12,
+                right: 12,
                 child: Center(
                   child: Material(
-                    elevation: 2,
+                    elevation: 3,
                     borderRadius: BorderRadius.circular(20),
-                    color: Theme.of(context).colorScheme.surface.withOpacity(0.95),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      child: Text(
-                        'Aproxime o zoom para ver pontos 🚏',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                    color: Theme.of(context).colorScheme.surface.withOpacity(0.96),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 6, 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '🚌 $_activeBusLineLabel (${_liveBuses.length} ao vivo)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            onPressed: _clearBusRoute,
+                            child: const Text('✕ Limpar', style: TextStyle(fontSize: 11)),
+                          ),
+                        ],
                       ),
                     ),
                   ),

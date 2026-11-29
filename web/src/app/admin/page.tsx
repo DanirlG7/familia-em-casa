@@ -82,7 +82,9 @@ function Admin({ user }: { user: User }) {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("todos");
-  const [busDrawer, setBusDrawer] = useState<{ open: boolean; panel: BusPanel; contextLabel?: string }>({
+  const [activeBusLineId, setActiveBusLineId] = useState<string | null>(null);
+  const [busFocus, setBusFocus] = useState<{ lat: number; lng: number; n: number } | undefined>();
+  const [busDrawer, setBusDrawer] = useState<{ open: boolean; panel: BusPanel; contextLabel?: string; lineId?: string }>({
     open: false,
     panel: "live",
   });
@@ -509,7 +511,10 @@ function Admin({ user }: { user: User }) {
                 <MapView
                   people={mapPeople}
                   nowMs={Date.now()}
-                  onOpenBusLive={(panel = "live", contextLabel) => setBusDrawer({ open: true, panel, contextLabel })}
+                  focus={busFocus}
+                  activeBusLineId={activeBusLineId}
+                  onClearBusLine={() => setActiveBusLineId(null)}
+                  onOpenBusLive={(panel = "live", contextLabel, lineId) => setBusDrawer({ open: true, panel, contextLabel, lineId })}
                 />
               </div>
               <div className="map-card-footer">
@@ -523,7 +528,14 @@ function Admin({ user }: { user: User }) {
       <BusLiveDrawer
         open={busDrawer.open}
         initialPanel={busDrawer.panel}
+        initialLineId={busDrawer.lineId}
         contextLabel={busDrawer.contextLabel}
+        onSelectOnMap={({ lineId, lat, lng }) => {
+          setActiveBusLineId(lineId);
+          if (typeof lat === "number" && typeof lng === "number") {
+            setBusFocus({ lat, lng, n: Date.now() });
+          }
+        }}
         onClose={() => setBusDrawer((prev) => ({ ...prev, open: false }))}
       />
     </div>
